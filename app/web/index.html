@@ -185,6 +185,11 @@
     </div>
     <div class="job-note" id="jobNote"></div>
     <div class="job-done" id="jobDone" hidden>
+      <div class="player-wrap" id="playerWrap" hidden>
+        <div class="player-label" id="playerLabel">استمع من غير تنزيل</div>
+        <audio id="jobAudio" controls playsinline preload="metadata" hidden></audio>
+        <video id="jobVideo" controls playsinline preload="metadata" hidden></video>
+      </div>
       <a class="primary as-link" id="saveLink" download>حفظ الملف في الموبايل</a>
       <div class="convert-row" id="convertRow" hidden>
         <button class="ghost" id="toMp3">حوّله MP3</button>
