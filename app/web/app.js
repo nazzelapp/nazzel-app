@@ -547,6 +547,36 @@ async function startDownload(url, option, title, extra) {
   }
 }
 
+function resetPlayer() {
+  const wrap = $('#playerWrap'), au = $('#jobAudio'), vi = $('#jobVideo');
+  if (!wrap) return;
+  wrap.hidden = true;
+  [au, vi].forEach((el) => {
+    if (!el) return;
+    try { el.pause(); } catch (_) {}
+    el.removeAttribute('src');
+    el.hidden = true;
+    try { el.load(); } catch (_) {}
+  });
+}
+
+// Play the finished file in place, so listening or watching never needs a save.
+function showPlayer(job) {
+  const wrap = $('#playerWrap'), au = $('#jobAudio'), vi = $('#jobVideo'), label = $('#playerLabel');
+  if (!wrap || !au || !vi || !label) return;
+  const name = (job.filename || '').toLowerCase();
+  const isAudio = job.mode === 'audio' || /\.(mp3|m4a|aac|ogg|opus|wav|flac)$/.test(name);
+  const isVideo = !isAudio && (job.mode === 'video' || /\.(mp4|webm|mkv|mov)$/.test(name));
+  if (!isAudio && !isVideo) { wrap.hidden = true; return; }
+  const src = '/api/file/' + state.jobId;
+  wrap.hidden = false;
+  au.hidden = !isAudio;
+  vi.hidden = !isVideo;
+  const el = isAudio ? au : vi;
+  label.textContent = isAudio ? 'استمع من غير تنزيل' : 'شاهد من غير تنزيل';
+  if (el.getAttribute('src') !== src) el.src = src;
+}
+
 function openJob(jobId, title) {
   state.jobId = jobId;
   state.autoSaved = false;
@@ -559,6 +589,7 @@ function openJob(jobId, title) {
   $('#jobNote').textContent = '';
   $('#jobDone').hidden = true;
   $('#convertRow').hidden = true;
+  resetPlayer();
   $('#sheetWrap').classList.add('open');
   $('#sheetWrap').setAttribute('aria-hidden', 'false');
   clearInterval(state.timer);
@@ -588,6 +619,7 @@ async function pollJob() {
       link.setAttribute('download', j.filename || '');
       $('#jobDone').hidden = false;
       $('#convertRow').hidden = !(state.jobMode === 'video');
+      showPlayer(j);
       if (!state.autoSaved) {
         state.autoSaved = true;
         setTimeout(() => { try { link.click(); } catch (_) {} }, 300);
