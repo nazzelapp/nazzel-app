@@ -288,14 +288,46 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "الملف مش موجود"}, 404)
         size = os.path.getsize(path)
         ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
-        self.send_response(200)
+        # Range support: players need 206 so they can seek without pulling the
+        # whole file, and iOS refuses audio streams that never answer a Range.
+        start, end, status = 0, size - 1, 200
+        rng = (self.headers.get("Range") or "").strip()
+        if rng:
+            m = re.match(r"bytes=(\d*)-(\d*)$", rng)
+            if m:
+                first, last = m.group(1), m.group(2)
+                if first:
+                    start = int(first)
+                    end = int(last) if last else size - 1
+                elif last:
+                    start = max(0, size - int(last))
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(end, size - 1)
+                status = 206
+        length = end - start + 1
+        self.send_response(status)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.send_header("Content-Disposition", _content_disposition(job.get("filename") or os.path.basename(path)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         with open(path, "rb") as f:
-            shutil.copyfileobj(f, self.wfile, 256 * 1024)
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = f.read(min(256 * 1024, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
 
     # -- routes
     def do_GET(self):
