@@ -223,8 +223,10 @@ def cleaner():
 
 # ---------------------------------------------------------------- http
 def _content_disposition(filename):
-    ascii_name = re.sub(r"[^\w.\-]+", "_", filename) or "file"
-    quoted = urllib.parse.quote(filename)
+    # Header values must stay latin-1. \w matches Arabic letters in Python 3,
+    # so the ASCII fallback is built from an explicit character set instead.
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("_") or "file"
+    quoted = urllib.parse.quote(filename, safe="")
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quoted}"
 
 
