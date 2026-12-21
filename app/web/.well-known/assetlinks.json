@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.nazzel.app.tf0a82a",
+        "sha256_cert_fingerprints": ["59:28:14:AE:43:1B:6E:0A:A9:D2:C5:DA:ED:18:55:75:B2:2B:50:B6:6D:9C:08:CA:32:96:29:64:FD:2D:53:1B"]
+      }
+    }]
