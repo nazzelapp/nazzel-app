@@ -178,6 +178,7 @@ body[data-tab="quran"] .field-ico{color:var(--quran-light)}
 .player-label{font-size:12px;color:var(--muted);margin:0 0 6px;display:flex;align-items:center;gap:6px}
 .player-wrap audio{width:100%;display:block;border-radius:14px;background:var(--surface-2);border:1px solid var(--stroke);padding:4px}
 .player-wrap video{width:100%;max-height:46vh;display:block;border-radius:14px;background:#000;border:1px solid var(--stroke)}
+.player-wrap audio[hidden],.player-wrap video[hidden]{display:none}
 
 body[data-tab="quran"] .primary{background:var(--quran);color:var(--quran-ink)}
 .ghost{
