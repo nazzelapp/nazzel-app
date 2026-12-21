@@ -565,14 +565,54 @@ def _playlist_hint(info):
 
 
 # ---------------------------------------------------------------- search
-def search(query, n=10, offset=0):
-    """Search by name; returns a list the person picks from."""
-    q = (query or "").strip()
-    if not q:
-        raise ValueError("اكتب اسم الأغنية أو المقطع")
-    want = max(1, int(n or 10)) + max(0, int(offset or 0))
-    # YouTube's own search page, pinned to Egypt and Arabic, so an ambiguous
-    # query ("الاهلي") leans to the Egyptian result rather than the Gulf one.
+_SEARCH_CACHE = {}
+_SEARCH_TTL = 600
+
+
+def _yt_innertube_search(q, limit=20):
+    """YouTube's own JSON search endpoint: about half a second instead of 25."""
+    body = json.dumps({
+        "context": {"client": {"clientName": "WEB",
+                               "clientVersion": "2.20240101.00.00",
+                               "hl": "ar", "gl": "EG"}},
+        "query": q,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://www.youtube.com/youtubei/v1/search", data=body,
+        headers={"Content-Type": "application/json", "User-Agent": UA,
+                 "Accept-Language": "ar-EG,ar;q=0.9"})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    out = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            v = node.get("videoRenderer")
+            if v and len(out) < limit:
+                title = "".join(x.get("text", "") for x in ((v.get("title") or {}).get("runs") or []))
+                byline = "".join(x.get("text", "") for x in ((v.get("ownerText") or {}).get("runs") or []))
+                thumbs = ((v.get("thumbnail") or {}).get("thumbnails") or [])
+                vid = v.get("videoId") or ""
+                if vid:
+                    out.append({
+                        "url": "https://www.youtube.com/watch?v=" + vid,
+                        "title": title,
+                        "duration": (v.get("lengthText") or {}).get("simpleText") or "",
+                        "uploader": byline,
+                        "thumbnail": thumbs[-1]["url"] if thumbs else "",
+                    })
+            for x in node.values():
+                walk(x)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x)
+
+    walk(data)
+    return out
+
+
+def _yt_search_slow(q, want):
+    """The old yt-dlp path, kept as a fallback when the JSON endpoint answers nothing."""
     search_url = ("https://www.youtube.com/results?search_query="
                   + urllib.parse.quote(q)
                   + "&gl=EG&hl=ar&sp=EgIQAQ%253D%253D")
@@ -595,6 +635,30 @@ def search(query, n=10, offset=0):
             "uploader": e.get("uploader") or e.get("channel") or "",
             "thumbnail": _thumb(e),
         })
+    return out[:want]
+
+
+def search(query, n=10, offset=0):
+    """Search by name; returns a list the person picks from."""
+    q = (query or "").strip()
+    if not q:
+        raise ValueError("اكتب اسم الأغنية أو المقطع")
+    want = max(1, int(n or 10)) + max(0, int(offset or 0))
+    key = q.lower()
+    hit = _SEARCH_CACHE.get(key)
+    if hit and time.time() - hit[0] < _SEARCH_TTL:
+        out = list(hit[1])
+    else:
+        try:
+            out = _yt_innertube_search(q, max(want, 15))
+        except Exception:
+            out = []
+        if not out:
+            out = _yt_search_slow(q, want)
+        _SEARCH_CACHE[key] = (time.time(), list(out))
+        if len(_SEARCH_CACHE) > 300:
+            for k in sorted(_SEARCH_CACHE, key=lambda k: _SEARCH_CACHE[k][0])[:150]:
+                _SEARCH_CACHE.pop(k, None)
     out = out[:want]
     arabic_query = any("\u0600" <= ch <= "\u06FF" for ch in q)
 
